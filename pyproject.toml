@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_search"
-version = "0.2.1"
+version = "0.3.0"
 readme = "README.md"
 requires-python = ">=3.13"
 
@@ -50,7 +50,7 @@ docker     = []
 
 [tool.splent.contract.requires]
 features = ["elasticsearch"]
-env_vars = ["SEARCH_LIMIT", "SEARCH_MIN_CHARS", "SEARCH_NAV", "SEARCH_PATH"]
+env_vars = ["SEARCH_LIMIT", "SEARCH_MIN_CHARS", "SEARCH_NAV", "SEARCH_PATH", "SEARCH_PLACEHOLDER"]
 signals  = []
 
 [tool.splent.contract.extensible]
