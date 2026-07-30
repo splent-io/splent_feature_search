@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_search"
-version = "0.1.0"
+version = "0.2.0"
 readme = "README.md"
 requires-python = ">=3.13"
 
@@ -45,7 +45,7 @@ commands   = ["reindex", "status"]
 hooks      = ["layout.nav"]
 services   = ["SearchService"]
 signals    = []
-translations = []
+translations = ["es"]
 docker     = []
 
 [tool.splent.contract.requires]
@@ -55,7 +55,7 @@ signals  = []
 
 [tool.splent.contract.extensible]
 services  = ["SearchService"]
-templates = ["search/_box.html", "search/nav_box.html", "search/results.html"]
+templates = ["search/nav_box.html", "search/results.html"]
 models    = []
 hooks     = ["layout.nav"]
 routes    = false
