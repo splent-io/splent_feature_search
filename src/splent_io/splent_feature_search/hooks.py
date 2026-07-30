@@ -69,4 +69,7 @@ def search_nav_box():
     )
 
 
-register_template_hook("layout.nav", search_nav_box)
+# Ahead of whatever else a product puts in the bar. The box is the widest
+# thing in there and a reader hunting for it should not have to read past
+# other controls first.
+register_template_hook("layout.nav", search_nav_box, order=50)

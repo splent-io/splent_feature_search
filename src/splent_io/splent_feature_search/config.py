@@ -47,6 +47,13 @@ def inject_config(app):
     # read from a menu may want the search reachable without advertising it
     # on every screen.
     nav = os.getenv("SEARCH_NAV", "")
+    # What the empty box invites a reader to do. A product knows what it is
+    # better than this feature does: a course wiki is a wiki, a marketplace
+    # is a catalogue, and "Search this site" is what you write when you do
+    # not know which. Left empty, the translated default is used, so a
+    # product that says nothing still speaks the reader's language; a
+    # product that sets it is taken at its word, in the words it chose.
+    placeholder = os.getenv("SEARCH_PLACEHOLDER", "").strip()
 
     app.config.update(
         {
@@ -54,5 +61,6 @@ def inject_config(app):
             "SEARCH_LIMIT": _as_int(limit, 20),
             "SEARCH_MIN_CHARS": _as_int(min_chars, 2),
             "SEARCH_NAV": nav.strip().lower() not in ("0", "false", "no", "off"),
+            "SEARCH_PLACEHOLDER": placeholder,
         }
     )

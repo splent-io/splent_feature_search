@@ -86,12 +86,23 @@
     position: relative;
     display: inline-flex;
     align-items: center;
+    /* Gives up width before the input does: the reader is typing in the
+       input, and a course name is allowed to end in an ellipsis. */
     flex: 0 1 auto;
     min-width: 0;
+    max-width: 10rem;
+    overflow: hidden;
     border-inline-start: 1px solid var(--brand-border);
 }
 
 .search-box__select {
+    /* width, not max-width. A <select> does not shrink below the width of
+       its longest option the way text does, so in a narrow header it grew
+       past the element holding it and ran under the submit button: measured
+       at 132px inside a 106px parent, 27px of it on top of the magnifier.
+       Filling the parent instead makes the parent the one that decides. */
+    width: 100%;
+    min-width: 0;
     max-width: 10rem;
     padding: .35rem 1.6rem .35rem .65rem;
     font: inherit;
@@ -151,7 +162,12 @@
 }
 
 .search-box--nav .search-box__field {
-    width: clamp(13rem, 24vw, 20rem);
+    /* The widest control in the bar, deliberately. Searching is what a
+       reader came to a wiki of fourteen years of material to do, and a box
+       the size of a button reads as an afterthought. It still gives way
+       before the brand and the menu do, and collapses to full width on a
+       narrow screen. */
+    width: clamp(18rem, 38vw, 34rem);
 }
 
 /* ── The panel under the header box ──────────────────────────────────── */
