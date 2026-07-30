@@ -43,6 +43,22 @@ def index_of(source_key: str) -> str:
     return f"{INDEX_PREFIX}_{source_key}"
 
 
+def scope_filtered_on(query_body) -> str | None:
+    """The scope a query narrows to, read out of the query itself.
+
+    Taken apart here rather than handed to the fake beside the query, so
+    what is being checked is the request the service really sends. A
+    service that started passing the scope some other way, or stopped
+    passing it at all, would leave these tests answering the whole site.
+    """
+    clauses = (query_body.get("query", {}).get("bool") or {}).get("filter", [])
+    for clause in clauses:
+        term = clause.get("term", {})
+        if "scope" in term:
+            return term["scope"]
+    return None
+
+
 # ── A fake index ─────────────────────────────────────────────────────────
 
 
@@ -125,6 +141,19 @@ class FakeEngine:
         if query_body.get("size") == 0:
             return {"hits": [], "total": len(FakeEngine.documents.get(real, {}))}
         ids = FakeEngine.hits.get(real, [])
+        wanted = scope_filtered_on(query_body)
+        if wanted is not None:
+            # A narrowed query only proposes documents stored under that
+            # scope, the way a term filter does. Answered out of what was
+            # indexed rather than out of a list a test wrote by hand, so a
+            # source that stopped putting a scope in its documents would
+            # stop being findable here too.
+            stored = FakeEngine.documents.get(real, {})
+            ids = [
+                doc_id
+                for doc_id in ids
+                if (stored.get(doc_id) or {}).get("scope") == wanted
+            ]
         # from/size, honoured, because the service pages through candidates
         # until the reader's page is full and a fake that ignored the window
         # would make that loop untestable.
@@ -178,7 +207,10 @@ def registry():
             label=source["label"],
             fetch=source["fetch"],
             resolve=source["resolve"],
+            resolve_many=source["resolve_many"],
             find=source["find"],
+            scopes=source["scopes"],
+            current_scope=source["current_scope"],
             order=source["order"],
         )
 
@@ -209,7 +241,16 @@ def service():
     return SearchService()
 
 
-def a_source(key, resolve, *, label=None, documents=None, find=None, order=100):
+def a_source(
+    key,
+    resolve,
+    *,
+    label=None,
+    documents=None,
+    find=None,
+    scopes=None,
+    order=100,
+):
     """Register a fake content feature and hand back its documents."""
     documents = documents if documents is not None else []
     register_search_source(
@@ -218,9 +259,22 @@ def a_source(key, resolve, *, label=None, documents=None, find=None, order=100):
         fetch=lambda: list(documents),
         resolve=resolve,
         find=find,
+        scopes=scopes,
         order=order,
     )
     return documents
+
+
+def offers(*scopes):
+    """The scopes callable a real content feature registers.
+
+    A source that does not offer a scope cannot be narrowed to it: query()
+    refuses the scope rather than trusting it, because the offered list is
+    the authorisation list. Tests that narrow therefore have to offer, which
+    is not ceremony, it is the same statement a course feature makes about
+    which courses this reader may see.
+    """
+    return lambda user: [{"key": key, "label": key} for key in scopes]
 
 
 def allow_all(doc_id, user):
@@ -532,6 +586,214 @@ def test_the_fallback_is_given_the_term_and_the_reader(no_engine, service):
     service.query("  spaced  ", user=reader)
 
     assert seen == [("spaced", reader)]
+
+
+# ── Narrowing ────────────────────────────────────────────────────────────
+#
+# A wiki holding fourteen academic years has a page called "Lab 5" in every
+# one of them, so "everywhere" is the least useful answer it can give and
+# the reason a reader stops using the box. What follows is the narrowing,
+# and the one property that matters more than it working: a scope may only
+# ever take material away.
+
+
+def test_a_scope_narrows_the_answer_to_one_place(engine, service):
+    a_source(
+        "pages",
+        resolve=allow_all,
+        documents=[
+            {"id": "1", "title": "Lab 5", "body": "sockets", "scope": "egc-20252026"},
+            {"id": "2", "title": "Lab 5", "body": "sockets", "scope": "egc-20242025"},
+        ],
+        scopes=offers("egc-20252026", "egc-20242025"),
+    )
+    service.reindex()
+    engine.hits[index_of("pages")] = ["1", "2"]
+
+    answer = service.query("lab", user=None, scope="egc-20252026")
+
+    assert [r["url"] for r in answer["groups"][0]["results"]] == ["/pages/1"]
+    assert answer["scope"] == "egc-20252026"
+
+
+def test_no_scope_searches_everywhere(engine, service):
+    a_source(
+        "pages",
+        resolve=allow_all,
+        documents=[
+            {"id": "1", "title": "Lab 5", "body": "sockets", "scope": "egc-20252026"},
+            {"id": "2", "title": "Lab 5", "body": "sockets", "scope": "egc-20242025"},
+        ],
+    )
+    service.reindex()
+    engine.hits[index_of("pages")] = ["1", "2"]
+
+    answer = service.query("lab", user=None)
+
+    assert answer["total"] == 2
+    assert answer["scope"] is None
+
+
+def test_a_scope_nobody_offers_answers_nothing_rather_than_everything(engine, service):
+    """Somebody editing the address bar, or a stale bookmark from a course
+    that was taken down. Answering with the whole site is the one thing
+    that must not happen: it is the reader's question inverted, and it is
+    what checking the scope against the list and falling back would do."""
+    a_source(
+        "pages",
+        resolve=allow_all,
+        documents=[
+            {"id": "1", "title": "Lab 5", "body": "sockets", "scope": "egc-20252026"}
+        ],
+    )
+    service.reindex()
+    engine.hits[index_of("pages")] = ["1"]
+
+    answer = service.query("lab", user=None, scope="egc-19992000")
+
+    assert answer["total"] == 0
+    assert answer["groups"] == []
+    assert answer["scope"] == "egc-19992000"
+
+
+def test_material_that_belongs_nowhere_is_not_inside_any_scope(engine, service):
+    """A source that stores no scope has nothing to narrow to, so it sits
+    out a narrowed search rather than turning up in every one of them."""
+    a_source(
+        "pages",
+        resolve=allow_all,
+        documents=[{"id": "1", "title": "About this site", "body": "sockets"}],
+    )
+    service.reindex()
+    engine.hits[index_of("pages")] = ["1"]
+
+    assert service.query("about", user=None, scope="egc-20252026")["total"] == 0
+    assert service.query("about", user=None)["total"] == 1
+
+
+def test_the_answer_carries_the_selector_with_everything_first(engine, service):
+    a_source(
+        "pages",
+        resolve=allow_all,
+        scopes=lambda user: [{"key": "egc-20252026", "label": "EGC 2025/2026"}],
+    )
+    engine.hits[index_of("pages")] = []
+
+    answer = service.query("anything", user=None)
+
+    assert answer["scopes"][0]["key"] == ""
+    assert answer["scopes"][0]["label"]
+    assert [scope["key"] for scope in answer["scopes"]] == ["", "egc-20252026"]
+
+
+def test_a_term_too_short_still_says_where_it_could_have_looked(engine, service):
+    """The box is redrawn from the answer, so an answer that dropped the
+    selector would take the control away mid keystroke."""
+    a_source(
+        "pages", resolve=allow_all, scopes=lambda user: [{"key": "a", "label": "A"}]
+    )
+
+    answer = service.query("x", user=None, scope="a")
+
+    assert answer["engine"] == "none"
+    assert answer["scope"] == "a"
+    assert [scope["key"] for scope in answer["scopes"]] == ["", "a"]
+
+
+def test_an_empty_scope_means_everywhere(engine, service):
+    """Blank is what the selector's own "everything" entry submits."""
+    a_source(
+        "pages",
+        resolve=allow_all,
+        documents=[
+            {"id": "1", "title": "Lab 5", "body": "sockets", "scope": "egc-20252026"}
+        ],
+    )
+    service.reindex()
+    engine.hits[index_of("pages")] = ["1"]
+
+    answer = service.query("lab", user=None, scope="   ")
+
+    assert answer["scope"] is None
+    assert answer["total"] == 1
+
+
+def test_the_fallback_is_narrowed_too(no_engine, service):
+    """Without an index there is nothing else between the reader and the
+    whole site, so the scope has to reach the source itself."""
+    pages = [
+        {"title": "Lab 5", "url": "/pages/1", "scope": "egc-20252026"},
+        {"title": "Lab 5", "url": "/pages/2", "scope": "egc-20242025"},
+    ]
+
+    def find(term, user, scope=None):
+        return [page for page in pages if scope is None or page["scope"] == scope]
+
+    a_source(
+        "pages", resolve=deny_all, find=find, scopes=offers("egc-20252026")
+    )
+
+    answer = service.query("lab", user=None, scope="egc-20252026")
+
+    assert answer["engine"] == "fallback"
+    assert [result["url"] for result in answer["groups"][0]["results"]] == ["/pages/1"]
+
+
+def test_the_fallback_is_given_the_scope_it_was_asked_for(no_engine, service):
+    seen = []
+
+    def find(term, user, scope=None):
+        seen.append((term, scope))
+        return []
+
+    a_source(
+        "pages", resolve=deny_all, find=find, scopes=offers("egc-20252026")
+    )
+
+    service.query("lab", user=None, scope="egc-20252026")
+
+    assert seen == [("lab", "egc-20252026")]
+
+
+def test_a_source_that_cannot_narrow_sits_out_a_narrowed_search(no_engine, service):
+    """find() took two arguments before the selector existed, and such a
+    source still works. What it must not do is answer "search this course"
+    with the other thirteen, so it contributes nothing instead."""
+    everything = [{"title": "Every year at once", "url": "/pages/1"}]
+    a_source("pages", resolve=deny_all, find=lambda term, user: everything)
+
+    assert service.query("year", user=None, scope="egc-20252026")["total"] == 0
+    assert service.query("year", user=None)["total"] == 1
+
+
+def test_the_count_inside_a_scope_does_not_move_with_what_is_withheld(
+    engine, service, app
+):
+    """The oracle again, one course at a time. Narrowing must not turn the
+    number on the page into a measurement of how much of that course this
+    reader is not allowed to read."""
+    app.config["SEARCH_LIMIT"] = 5
+    visible = ["100", "101", "102"]
+    documents = [
+        {"id": str(n), "title": str(n), "body": "kubernetes", "scope": "egc"}
+        for n in list(range(1, 40)) + [100, 101, 102]
+    ]
+
+    def resolve(doc_id, user):
+        if doc_id not in visible:
+            return None
+        return {"title": doc_id, "url": f"/pages/{doc_id}"}
+
+    a_source("pages", resolve=resolve, documents=documents, scopes=offers("egc"))
+    service.reindex()
+
+    engine.hits[index_of("pages")] = ["1", "2"] + visible
+    few = service.query("kubernetes", user=None, scope="egc")["total"]
+
+    engine.hits[index_of("pages")] = [str(n) for n in range(1, 40)] + visible
+    many = service.query("kubernetes", user=None, scope="egc")["total"]
+
+    assert few == many == 3
 
 
 # ── Indexing ─────────────────────────────────────────────────────────────

@@ -9,13 +9,19 @@ make that page feel immediate, not so the page can depend on it.
 Both hand the answer to the same service, so they can never disagree about
 what a reader may see. Neither of them decides that: the service asks the
 feature that owns each candidate, one at a time.
+
+Both also work out where to look in the same one place, because a page and
+a script that defaulted differently would answer the same question two
+ways, and the difference would only show up as a reader wondering why the
+box found something and the page did not.
 """
 
 from __future__ import annotations
 
-from flask import current_app, jsonify, render_template, request
+from flask import current_app, g, jsonify, render_template, request
 from flask_login import current_user
 
+from splent_framework.search.search_registry import get_current_scope
 from splent_framework.services.service_locator import service_proxy
 
 from splent_io.splent_feature_search import search_bp
@@ -39,9 +45,37 @@ def reader():
         return None
 
 
+def requested_scope() -> str | None:
+    """Where this search looks, as asked for or as the reader is standing.
+
+    Absent and present-but-empty are different answers. Without the
+    parameter nobody has chosen anything, so the search defaults to
+    wherever the reader is, which only the feature owning that URL can say.
+    With ``scope=`` empty the reader has chosen everything, and defaulting
+    them back into a course would make the widest option unreachable.
+
+    This is the one parameter of one URL this feature reads. /search
+    belongs to it; every other address on the site belongs to somebody
+    else, and taking one apart from here would be guessing at another
+    feature's routing.
+    """
+    asked = request.args.get("scope")
+    if asked is not None:
+        return asked.strip() or None
+    return get_current_scope()
+
+
 def _answer() -> tuple[str, dict]:
     term = (request.args.get("q") or "").strip()
-    return term, search_service.query(term, reader())
+    applied = requested_scope()
+    # The box in the header is drawn by a hook that runs after this and has
+    # no way of knowing which scope was applied, only where the reader is,
+    # and on this page those two differ the moment somebody switches. Left
+    # here for it to find, so the header and the page never disagree about
+    # what was searched.
+    g.search_scope = applied
+    g.search_term = term
+    return term, search_service.query(term, reader(), scope=applied)
 
 
 def _private(response):

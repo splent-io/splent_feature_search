@@ -34,16 +34,33 @@ def index_of(source_key: str) -> str:
     return f"{INDEX_PREFIX}_{source_key}"
 
 
+def scope_filtered_on(query_body) -> str | None:
+    """The scope a query narrows to, read out of the query itself."""
+    clauses = (query_body.get("query", {}).get("bool") or {}).get("filter", [])
+    for clause in clauses:
+        term = clause.get("term", {})
+        if "scope" in term:
+            return term["scope"]
+    return None
+
+
 class FakeEngine:
-    """The smallest engine these tests need: it proposes ids and nothing else."""
+    """The smallest engine these tests need: it proposes ids and nothing else.
+
+    ``placed`` says which scope each id was indexed under, which is all a
+    narrowed search needs from an index. Nothing is indexed here, so it is
+    written by hand rather than by a reindex.
+    """
 
     up = True
     hits: dict = {}
+    placed: dict = {}
 
     @classmethod
     def reset(cls):
         cls.up = True
         cls.hits = {}
+        cls.placed = {}
 
     def index_name(self, name):
         name = str(name)
@@ -55,7 +72,12 @@ class FakeEngine:
         return self.up
 
     def search(self, index, query_body):
-        ids = FakeEngine.hits.get(self.index_name(index), [])
+        real = self.index_name(index)
+        ids = FakeEngine.hits.get(real, [])
+        wanted = scope_filtered_on(query_body)
+        if wanted is not None:
+            placed = FakeEngine.placed.get(real, {})
+            ids = [doc_id for doc_id in ids if placed.get(doc_id) == wanted]
         return {
             "hits": [{"_id": doc_id, "_score": 1.0} for doc_id in ids],
             "total": len(ids),
@@ -87,7 +109,10 @@ def registry():
             label=source["label"],
             fetch=source["fetch"],
             resolve=source["resolve"],
+            resolve_many=source["resolve_many"],
             find=source["find"],
+            scopes=source["scopes"],
+            current_scope=source["current_scope"],
             order=source["order"],
         )
 
@@ -109,13 +134,24 @@ def engine(test_app, monkeypatch):
         register_service(test_app, "ElasticsearchService", previous)
 
 
-def a_source(key, resolve, *, label="Pages", find=None, order=100):
+def a_source(
+    key,
+    resolve,
+    *,
+    label="Pages",
+    find=None,
+    scopes=None,
+    current_scope=None,
+    order=100,
+):
     register_search_source(
         key=key,
         label=label,
         fetch=lambda: [],
         resolve=resolve,
         find=find,
+        scopes=scopes,
+        current_scope=current_scope,
         order=order,
     )
 
@@ -296,3 +332,114 @@ def test_the_page_says_nothing_of_the_kind_when_the_engine_answered(
 
     note = re.search(rb"data-search-note>(.*?)</p>", response.data, re.S)
     assert note is not None and not note.group(1).strip()
+
+
+# ── The box, and where it looks ──────────────────────────────────────────
+
+
+def test_every_page_carries_the_box(test_client, paths):
+    """It is rendered into the header by the layout hook, so a reader never
+    has to find the search before using it."""
+    response = test_client.get(paths["page"])
+
+    assert b"data-search-box" in response.data
+
+
+def test_the_box_offers_the_places_the_sources_declared(test_client, paths, engine):
+    a_source(
+        "pages",
+        resolve=visible,
+        scopes=lambda user: [{"key": "egc-20252026", "label": "EGC 2025/2026"}],
+    )
+
+    response = test_client.get(paths["page"])
+
+    assert b'name="scope"' in response.data
+    assert b"EGC 2025/2026" in response.data
+
+
+def test_a_product_with_nowhere_to_narrow_to_gets_no_selector(
+    test_client, paths, engine
+):
+    """One entry saying everything is a control that only takes up room."""
+    a_source("pages", resolve=visible)
+
+    response = test_client.get(paths["page"])
+
+    assert b'name="scope"' not in response.data
+
+
+def test_the_header_and_the_page_agree_on_what_was_searched(test_client, paths, engine):
+    """Both boxes are drawn from the same answer, so the one in the header
+    cannot sit there claiming to search everything while the page below it
+    shows one course."""
+    a_source(
+        "pages",
+        resolve=visible,
+        scopes=lambda user: [{"key": "egc-20252026", "label": "EGC 2025/2026"}],
+    )
+
+    response = test_client.get(f"{paths['page']}?q=page&scope=egc-20252026")
+
+    assert response.data.count(b'value="egc-20252026" selected') >= 2
+
+
+def test_the_scope_defaults_to_where_the_reader_is(test_client, paths, engine):
+    """Nobody asked for a scope, so the source that owns the reader's URL
+    is the one that says which one they are in."""
+    a_source(
+        "pages",
+        resolve=visible,
+        scopes=lambda user: [{"key": "egc-20252026", "label": "EGC 2025/2026"}],
+        current_scope=lambda: "egc-20252026",
+    )
+    engine.hits[index_of("pages")] = ["1", "2"]
+    engine.placed[index_of("pages")] = {"1": "egc-20252026", "2": "egc-20242025"}
+
+    answer = json.loads(test_client.get(f"{paths['json']}?q=page").data)
+
+    assert answer["scope"] == "egc-20252026"
+    assert [result["url"] for result in answer["groups"][0]["results"]] == ["/pages/1"]
+
+
+def test_choosing_everything_is_not_the_same_as_choosing_nothing(
+    test_client, paths, engine
+):
+    """An empty scope is the reader picking everything, and it has to
+    outrank the default, or the widest option in the selector would be the
+    one option they cannot reach."""
+    a_source("pages", resolve=visible, current_scope=lambda: "egc-20252026")
+    engine.hits[index_of("pages")] = ["1", "2"]
+    engine.placed[index_of("pages")] = {"1": "egc-20252026", "2": "egc-20242025"}
+
+    answer = json.loads(test_client.get(f"{paths['json']}?q=page&scope=").data)
+
+    assert answer["scope"] is None
+    assert answer["total"] == 2
+
+
+def test_a_scope_nobody_offers_answers_nothing(test_client, paths, engine):
+    a_source("pages", resolve=visible)
+    engine.hits[index_of("pages")] = ["1"]
+    engine.placed[index_of("pages")] = {"1": "egc-20252026"}
+
+    answer = json.loads(test_client.get(f"{paths['json']}?q=page&scope=made-up").data)
+
+    assert answer["total"] == 0
+    assert answer["groups"] == []
+
+
+def test_the_json_carries_the_selector(test_client, paths, engine):
+    """The script redraws the box from the answer, so the answer has to
+    hold everything the box shows, including the option nobody owns."""
+    a_source(
+        "pages",
+        resolve=visible,
+        scopes=lambda user: [{"key": "egc-20252026", "label": "EGC 2025/2026"}],
+    )
+    engine.hits[index_of("pages")] = []
+
+    answer = json.loads(test_client.get(f"{paths['json']}?q=page").data)
+
+    assert [scope["key"] for scope in answer["scopes"]] == ["", "egc-20252026"]
+    assert answer["scopes"][0]["label"]

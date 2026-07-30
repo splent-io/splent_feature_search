@@ -1,0 +1,100 @@
+# Spanish translations for PROJECT.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the PROJECT project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-07-30 15:44+0000\n"
+"PO-Revision-Date: 2026-07-30 12:00+0000\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: src/splent_io/splent_feature_search/services.py:213
+msgid "Everything"
+msgstr "Todo"
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:29
+#: src/splent_io/splent_feature_search/templates/search/results.html:33
+msgid "Type something to search for."
+msgstr "Escribe algo para buscar."
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:30
+#: src/splent_io/splent_feature_search/templates/search/results.html:35
+#, python-format
+msgid "Keep typing, a search needs at least %(count)s characters."
+msgstr "Sigue escribiendo, una búsqueda necesita al menos %(count)s caracteres."
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:31
+msgid "Searching"
+msgstr "Buscando"
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:32
+#: src/splent_io/splent_feature_search/templates/search/results.html:39
+#, python-format
+msgid "%(count)s matching items."
+msgstr "%(count)s resultados."
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:33
+#: src/splent_io/splent_feature_search/templates/search/results.html:37
+#, python-format
+msgid "Nothing here matches %(term)s."
+msgstr "No hay nada que coincida con %(term)s."
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:34
+msgid "The search did not answer. Try again in a moment."
+msgstr "La búsqueda no ha respondido. Inténtalo de nuevo en un momento."
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:35
+#: src/splent_io/splent_feature_search/templates/search/results.html:45
+msgid ""
+"The search index is not answering, so these results come straight from "
+"the site and may be less complete."
+msgstr ""
+"El índice de búsqueda no responde, así que estos resultados vienen "
+"directamente del sitio y pueden estar incompletos."
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:36
+#: src/splent_io/splent_feature_search/templates/search/results.html:47
+msgid "Nothing on this site can be searched right now."
+msgstr "Ahora mismo no se puede buscar nada en este sitio."
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:44
+#: src/splent_io/splent_feature_search/templates/search/_box.html:75
+#: src/splent_io/splent_feature_search/templates/search/results.html:13
+#: src/splent_io/splent_feature_search/templates/search/results.html:16
+msgid "Search"
+msgstr "Buscar"
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:46
+msgid "Search this site"
+msgstr "Buscar en este sitio"
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:54
+msgid "Where to search"
+msgstr "Dónde buscar"
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:66
+msgid "A narrowed search"
+msgstr "Búsqueda acotada"
+
+#: src/splent_io/splent_feature_search/templates/search/nav_box.html:28
+msgid "Search results"
+msgstr "Resultados de la búsqueda"
+
+#: src/splent_io/splent_feature_search/templates/search/nav_box.html:29
+msgid "See all results"
+msgstr "Ver todos los resultados"
+
+#: src/splent_io/splent_feature_search/templates/search/results.html:17
+msgid "Everything on this site, from one box."
+msgstr "Todo lo que hay en este sitio, desde un solo buscador."
+

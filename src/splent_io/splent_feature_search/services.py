@@ -22,16 +22,27 @@ no engine at all, and a product that installed one may be running while the
 node is down. Both end up on the same path, each source's own find(), and
 on an answer that says where it came from rather than pretending it came
 from an index.
+
+A search may also be narrowed. A wiki holding fourteen academic years is
+one site to an index and fourteen places to a reader, and "Lab 5" matches
+in every one of them, so the box asks where to look and defaults to
+wherever the reader already is. Nothing here knows what those places are:
+the sources name them, the sources say which one the reader is standing in,
+and this service does two mechanical things with the answer, filter the
+index on the document's scope field and hand the same scope to each
+source's find().
 """
 
 from __future__ import annotations
 
+import inspect
 import re
 
 from flask import current_app
 from flask_babel import gettext
 
 from splent_framework.search.search_registry import (
+    get_search_scopes,
     get_search_sources,
     resolve_search_hits,
 )
@@ -90,13 +101,23 @@ ENGINE_NONE = "none"
 # field about who may read anything, and adding one would not help: the
 # reader is not known when a document is indexed and is a different person
 # tomorrow.
+#
+# The scope is a keyword rather than text because it is matched whole and
+# never searched: analysing it would break "egc-20252026" into three terms,
+# and narrowing to one course would then also answer with the other years
+# that happen to share the word "egc".
 DOCUMENT_MAPPING = {
     "properties": {
         "title": {"type": "text"},
         "body": {"type": "text"},
         "url": {"type": "keyword", "index": False},
+        "scope": {"type": "keyword"},
     }
 }
+
+# The field a narrowed search filters on, and the key a source puts it
+# under in the documents it yields.
+SCOPE_FIELD = "scope"
 
 # A title match says more about what somebody meant than a body match, so
 # it counts for more. Fuzziness is on because a search box is typed in a
@@ -175,6 +196,21 @@ class SearchService:
         if source_key is None:
             return sources
         return [source for source in sources if source["key"] == source_key]
+
+    def scopes(self, user) -> list[dict]:
+        """What the scope selector offers this reader, everything first.
+
+        The sources name their own places and this feature adds the one
+        nobody owns: the empty key, meaning do not narrow at all. Its label
+        is translated here rather than by whoever draws the selector,
+        because the same list is handed to a script that has no gettext,
+        and the two must not end up saying it differently.
+
+        Everything comes first because it is the widest answer and the one
+        a reader falls back to, not because it is the default: the default
+        is wherever the reader is standing.
+        """
+        return [{"key": "", "label": gettext("Everything")}] + get_search_scopes(user)
 
     # ── Indexing ─────────────────────────────────────────────────────────
 
@@ -267,30 +303,63 @@ class SearchService:
 
     # ── Searching ────────────────────────────────────────────────────────
 
-    def query(self, term: str, user, limit: int | None = None) -> dict:
+    def query(
+        self,
+        term: str,
+        user,
+        limit: int | None = None,
+        scope: str | None = None,
+    ) -> dict:
         """What this reader may see for this term, grouped by source.
 
         The shape is fixed, because a page and a JSON endpoint render the
         same answer:
 
-            {"query": str, "engine": str, "total": int, "groups": [...]}
+            {"query": str, "engine": str, "scope": str | None,
+             "scopes": [...], "total": int, "groups": [...]}
 
         ``engine`` says how the answer was produced, the index, the
-        sources' own find(), or nothing at all.
+        sources' own find(), or nothing at all. ``scope`` is the narrowing
+        that was applied, and ``scopes`` is what the selector offers, which
+        travels with every answer because the box that asked the question
+        is redrawn with it.
+
+        A reader may only narrow to somewhere they were offered. A scope
+        that is not on their list answers nothing, and answers it here,
+        before the engine is asked anything at all.
+
+        That last part is the point. Applying an unoffered scope and
+        letting the resolvers throw the candidates away gives the same
+        empty answer, but not in the same time: a scope naming a course
+        that exists and is withheld would match documents and pay for
+        windows of resolution, while a scope naming nothing would come back
+        at once. Slugs are guessable and next year's hidden course is a
+        near-copy of this year's, so that difference is a way to ask
+        whether a course exists and roughly what is in it. Refusing early
+        makes both requests cost the same.
+
+        Widening to everything instead would be worse than answering
+        nothing: it is the one answer nobody asked for, and on a stale
+        bookmark it would quietly change what the reader is looking at.
         """
         term = (term or "").strip()
         limit = limit or self.limit
+        scope = (scope or "").strip() or None
+        scopes = self.scopes(user)
+
+        if scope is not None and scope not in {option["key"] for option in scopes}:
+            return self._answer(term, ENGINE_NONE, [], scope, scopes)
 
         if len(term) < self.min_chars:
             # Somebody is still typing. Not an error, and not a search.
-            return self._answer(term, ENGINE_NONE, [])
+            return self._answer(term, ENGINE_NONE, [], scope, scopes)
 
         sources = self.sources()
         engine = self.engine()
         if engine is not None and engine.available():
             try:
-                groups = self._from_index(engine, term, user, limit, sources)
-                return self._answer(term, ENGINE_INDEX, groups)
+                groups = self._from_index(engine, term, user, limit, sources, scope)
+                return self._answer(term, ENGINE_INDEX, groups, scope, scopes)
             except ElasticsearchUnavailable:
                 # It answered a ping and went away before the query. The
                 # reader gets the degraded answer rather than an error page.
@@ -309,10 +378,10 @@ class SearchService:
                     "Run: splent feature:search reindex"
                 )
 
-        engine_name, groups = self._from_sources(term, user, limit, sources)
-        return self._answer(term, engine_name, groups)
+        engine_name, groups = self._from_sources(term, user, limit, sources, scope)
+        return self._answer(term, engine_name, groups, scope, scopes)
 
-    def _from_index(self, engine, term, user, limit, sources) -> list[dict]:
+    def _from_index(self, engine, term, user, limit, sources, scope) -> list[dict]:
         """Ask the index for candidates and the owning features for answers.
 
         Engine order is kept within a group, so the ranking a reader gets
@@ -333,12 +402,12 @@ class SearchService:
         """
         groups = []
         for source in sources:
-            results = self._resolved_page(engine, source, term, user, limit)
+            results = self._resolved_page(engine, source, term, user, limit, scope)
             if results:
                 groups.append(self._group(source, results))
         return groups
 
-    def _resolved_page(self, engine, source, term, user, limit) -> list[dict]:
+    def _resolved_page(self, engine, source, term, user, limit, scope) -> list[dict]:
         """A full page of results for one source, or as close as it gets.
 
         Stops on the first of three things: the page is full, the engine
@@ -352,7 +421,9 @@ class SearchService:
         results, seen, offset = [], 0, 0
         while len(results) < limit and seen < SCAN_CEILING:
             window = min(limit * OVERFETCH, SCAN_CEILING - seen)
-            candidates, exhausted = self._candidates(engine, key, term, offset, window)
+            candidates, exhausted = self._candidates(
+                engine, key, term, offset, window, scope
+            )
             if not candidates:
                 break
             seen += len(candidates)
@@ -377,7 +448,13 @@ class SearchService:
         return results[:limit]
 
     def _candidates(
-        self, engine, source_key: str, term: str, offset: int, window: int
+        self,
+        engine,
+        source_key: str,
+        term: str,
+        offset: int,
+        window: int,
+        scope: str | None = None,
     ) -> tuple[list[str], bool]:
         """The ids the index thinks match, best first.
 
@@ -385,18 +462,35 @@ class SearchService:
         is which documents to ask about, and taking the stored title back
         would put a copy that may be an hour old in front of a reader. The
         copy is exactly the thing nobody may trust.
+
+        A scope goes in as a filter rather than as a second thing to match.
+        A filter decides what is in the running without touching how the
+        rest is ranked, so narrowing to one course gives the reader the
+        same order they saw across the whole site, minus everywhere else.
         """
+        match = {
+            "multi_match": {
+                "query": term,
+                "fields": [TITLE_BOOST, BODY_FIELD],
+                "fuzziness": "AUTO",
+            }
+        }
+        if scope:
+            # A document that never stored a scope cannot match a term
+            # filter, so a source whose material belongs nowhere in
+            # particular contributes nothing to a narrowed search. That is
+            # the honest reading of "not in that place".
+            match = {
+                "bool": {
+                    "must": [match],
+                    "filter": [{"term": {SCOPE_FIELD: scope}}],
+                }
+            }
         body = {
             "from": offset,
             "size": window,
             "_source": False,
-            "query": {
-                "multi_match": {
-                    "query": term,
-                    "fields": [TITLE_BOOST, BODY_FIELD],
-                    "fuzziness": "AUTO",
-                }
-            },
+            "query": match,
         }
         try:
             answer = engine.search(source_key, body)
@@ -405,19 +499,21 @@ class SearchService:
             # problem and not this source's. Let it reach query().
             raise
         except ElasticsearchRequestError:
-            # Nearly always an index nobody has built yet, in a product
-            # that installed the engine and never ran a reindex. A cache is
-            # not allowed to take the search down with it, so this source
-            # contributes nothing and the rest of the product is still
-            # searchable.
-            current_app.logger.info("search index for %r did not answer", source_key)
+            # Nearly always an index nobody has built yet, in a product that
+            # installed the engine and never ran a reindex. Raised rather
+            # than swallowed: query() turns it into the fallback for the
+            # whole search, so the reader is told the answer did not come
+            # from an index instead of being told that nothing matches.
+            # query() logs it, so this does not log it twice.
             raise
         ids = [hit.get("_id") for hit in answer.get("hits", []) if hit.get("_id")]
         # Fewer than asked for means the engine has nothing else to give,
         # so the caller can stop rather than paging into an empty tail.
         return ids, len(ids) < window
 
-    def _from_sources(self, term, user, limit, sources) -> tuple[str, list[dict]]:
+    def _from_sources(
+        self, term, user, limit, sources, scope
+    ) -> tuple[str, list[dict]]:
         """Search without an index, by asking each source to search itself.
 
         A source that registered no find() contributes nothing here, which
@@ -431,7 +527,7 @@ class SearchService:
         groups = []
         for source in finders:
             try:
-                found = list(source["find"](term, user) or [])
+                found = list(self._find(source, term, user, scope) or [])
             except Exception:
                 # Deny by default, one source at a time: the rest of the
                 # product is still searchable.
@@ -449,12 +545,48 @@ class SearchService:
                 groups.append(self._group(source, results))
         return ENGINE_FALLBACK, groups
 
+    @staticmethod
+    def _find(source: dict, term: str, user, scope: str | None):
+        """Ask one source to search itself, narrowed if it can be.
+
+        find() takes the scope as an optional third argument, so a source
+        written before the selector existed is still a working source and
+        is called the way it was written. What such a source must never do
+        is answer a narrowed search with everything it holds: a reader who
+        asked for one course would silently be shown the other thirteen. It
+        stands down instead, and the answer is short rather than wrong.
+
+        The signature is inspected rather than the call being tried and the
+        TypeError caught, because a TypeError raised inside somebody's
+        find() looks identical from out here and retrying would run half of
+        it a second time.
+        """
+        find = source["find"]
+        try:
+            signature = inspect.signature(find)
+            signature.bind(term, user, scope)
+        except (TypeError, ValueError):
+            # ValueError is a callable with no introspectable signature,
+            # which is rare and answered the same way: assume the older
+            # shape rather than call it with an argument it may not take.
+            return [] if scope else find(term, user)
+        return find(term, user, scope)
+
     # ── Shaping the answer ───────────────────────────────────────────────
 
-    def _answer(self, term: str, engine: str, groups: list[dict]) -> dict:
+    def _answer(
+        self,
+        term: str,
+        engine: str,
+        groups: list[dict],
+        scope: str | None,
+        scopes: list[dict],
+    ) -> dict:
         return {
             "query": term,
             "engine": engine,
+            "scope": scope,
+            "scopes": scopes,
             "total": sum(len(group["results"]) for group in groups),
             "groups": groups,
         }

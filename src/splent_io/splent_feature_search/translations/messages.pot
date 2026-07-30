@@ -1,0 +1,97 @@
+# Translations template for PROJECT.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the PROJECT project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-07-30 15:44+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+#: src/splent_io/splent_feature_search/services.py:213
+msgid "Everything"
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:29
+#: src/splent_io/splent_feature_search/templates/search/results.html:33
+msgid "Type something to search for."
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:30
+#: src/splent_io/splent_feature_search/templates/search/results.html:35
+#, python-format
+msgid "Keep typing, a search needs at least %(count)s characters."
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:31
+msgid "Searching"
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:32
+#: src/splent_io/splent_feature_search/templates/search/results.html:39
+#, python-format
+msgid "%(count)s matching items."
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:33
+#: src/splent_io/splent_feature_search/templates/search/results.html:37
+#, python-format
+msgid "Nothing here matches %(term)s."
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:34
+msgid "The search did not answer. Try again in a moment."
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:35
+#: src/splent_io/splent_feature_search/templates/search/results.html:45
+msgid ""
+"The search index is not answering, so these results come straight from "
+"the site and may be less complete."
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:36
+#: src/splent_io/splent_feature_search/templates/search/results.html:47
+msgid "Nothing on this site can be searched right now."
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:44
+#: src/splent_io/splent_feature_search/templates/search/_box.html:75
+#: src/splent_io/splent_feature_search/templates/search/results.html:13
+#: src/splent_io/splent_feature_search/templates/search/results.html:16
+msgid "Search"
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:46
+msgid "Search this site"
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:54
+msgid "Where to search"
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/_box.html:66
+msgid "A narrowed search"
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/nav_box.html:28
+msgid "Search results"
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/nav_box.html:29
+msgid "See all results"
+msgstr ""
+
+#: src/splent_io/splent_feature_search/templates/search/results.html:17
+msgid "Everything on this site, from one box."
+msgstr ""
+

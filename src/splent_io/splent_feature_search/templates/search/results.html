@@ -1,17 +1,14 @@
 {# The search screen.
 
-   Rendered whole, every time, with a plain GET form. The script that makes
-   it feel immediate reads its strings out of the data attributes below,
-   because a message a reader sees has to be translated by the same
-   catalogues as everything else on the page and a script cannot call
-   gettext. The two strings holding a number or a term are translated with
-   their own placeholder as the value, so the catalogue keeps one entry per
-   sentence and the script gets the sentence back with the hole still in
-   it. Whatever the script does, this is the version that has to be right:
-   it is what a reader without JavaScript, and every crawler and reading
-   mode, actually gets. #}
+   Rendered whole, every time, with a plain GET form. The field is the same
+   one the header carries, a size larger, so the scope a reader picked up
+   there is still in front of them here and still says the same thing.
+   Whatever the script does, this is the version that has to be right: it
+   is what a reader without JavaScript, and every crawler and reading mode,
+   actually gets. #}
 
 {% extends "public_base.html" %}
+{% import "search/_box.html" as box with context %}
 
 {% block title %}{{ _('Search') }} · {{ site.name }}{% endblock %}
 
@@ -23,25 +20,12 @@
 {% block content %}
 <div class="container section">
 
-    <form class="search-form" method="get" role="search"
+    <form class="search-box search-box--page" method="get" role="search"
           action="{{ url_for('search.index') }}"
           data-search-form
           data-search-endpoint="{{ url_for('search.results') }}"
-          data-search-min-chars="{{ min_chars }}"
-          data-text-prompt="{{ _('Type something to search for.') }}"
-          data-text-short="{{ _('Keep typing, a search needs at least %(count)s characters.', count=min_chars) }}"
-          data-text-searching="{{ _('Searching') }}"
-          data-text-count="{{ _('%(count)s matching items.', count='%(count)s') }}"
-          data-text-empty="{{ _('Nothing here matches %(term)s.', term='%(term)s') }}"
-          data-text-error="{{ _('The search did not answer. Try again in a moment.') }}"
-          data-text-fallback="{{ _('The search index is not answering, so these results come straight from the site and may be less complete.') }}"
-          data-text-none="{{ _('Nothing on this site can be searched right now.') }}">
-        <label class="search-form__label" for="search-q">{{ _('Search') }}</label>
-        <input class="search-form__input" id="search-q" type="search" name="q"
-               value="{{ term }}" autocomplete="off" autofocus
-               placeholder="{{ _('Search this site') }}"
-               data-search-input>
-        <button class="btn btn-primary" type="submit">{{ _('Search') }}</button>
+          {{ box.texts(min_chars) }}>
+        {{ box.field('search-page', term, answer.scopes, answer.scope, autofocus=True) }}
     </form>
 
     <p class="search-status" role="status" aria-live="polite" data-search-status>
