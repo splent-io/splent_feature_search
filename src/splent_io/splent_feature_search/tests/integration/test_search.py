@@ -1,0 +1,298 @@
+"""Integration tests for the search feature, inside a real product.
+
+The unit tests prove the service refuses what a resolver refuses. These
+prove the two endpoints do the same thing once a template, a JSON encoder
+and a request are involved, because that is where a leak would actually
+happen: a title that never reaches a result dict can still reach a page if
+something renders the answer twice, and a JSON endpoint is a second door
+into the same material.
+
+The source registered here is a fake, so none of this depends on the
+product installing courses, posts or anything else. The engine is a fake
+too: a real one is a container that may or may not be up, and a test whose
+meaning changes with that is not a test.
+"""
+
+import json
+import re
+
+import pytest
+
+from splent_framework.search.search_registry import (
+    clear_search_sources,
+    get_search_sources,
+    register_search_source,
+)
+from splent_framework.services.service_locator import register_service
+
+from splent_io.splent_feature_search import services
+
+INDEX_PREFIX = "test"
+
+
+def index_of(source_key: str) -> str:
+    return f"{INDEX_PREFIX}_{source_key}"
+
+
+class FakeEngine:
+    """The smallest engine these tests need: it proposes ids and nothing else."""
+
+    up = True
+    hits: dict = {}
+
+    @classmethod
+    def reset(cls):
+        cls.up = True
+        cls.hits = {}
+
+    def index_name(self, name):
+        name = str(name)
+        if name.startswith(f"{INDEX_PREFIX}_"):
+            return name
+        return f"{INDEX_PREFIX}_{name}"
+
+    def available(self):
+        return self.up
+
+    def search(self, index, query_body):
+        ids = FakeEngine.hits.get(self.index_name(index), [])
+        return {
+            "hits": [{"_id": doc_id, "_score": 1.0} for doc_id in ids],
+            "total": len(ids),
+        }
+
+
+@pytest.fixture
+def paths(test_app):
+    """Where this product decided to serve its search."""
+    word = test_app.config.get("SEARCH_PATH", "search")
+    return {"page": f"/{word}", "json": f"/{word}/results.json"}
+
+
+@pytest.fixture(autouse=True)
+def registry():
+    """Only the sources a test registered, and the product's own put back.
+
+    The registry is global and filled at startup by whichever features have
+    material. Clearing it and walking away would leave every later test
+    searching an empty product and passing while it did so.
+    """
+    original = get_search_sources()
+    clear_search_sources()
+    yield
+    clear_search_sources()
+    for source in original:
+        register_search_source(
+            key=source["key"],
+            label=source["label"],
+            fetch=source["fetch"],
+            resolve=source["resolve"],
+            find=source["find"],
+            order=source["order"],
+        )
+
+
+@pytest.fixture
+def engine(test_app, monkeypatch):
+    """A fake engine standing in for whatever the product installed."""
+    FakeEngine.reset()
+    monkeypatch.setattr(services, "ENGINE_INSTALLED", True)
+    # The locator keeps its registry on the app, so the product's own entry
+    # is restored by hand rather than left pointing at a fake.
+    registry = test_app.splent_services
+    previous = registry.get("ElasticsearchService")
+    register_service(test_app, "ElasticsearchService", FakeEngine)
+    yield FakeEngine
+    if previous is None:
+        registry.pop("ElasticsearchService", None)
+    else:
+        register_service(test_app, "ElasticsearchService", previous)
+
+
+def a_source(key, resolve, *, label="Pages", find=None, order=100):
+    register_search_source(
+        key=key,
+        label=label,
+        fetch=lambda: [],
+        resolve=resolve,
+        find=find,
+        order=order,
+    )
+
+
+def visible(doc_id, user):
+    return {
+        "title": f"Page {doc_id}",
+        "url": f"/pages/{doc_id}",
+        "snippet": "A sentence out of the page.",
+    }
+
+
+def withheld(doc_id, user):
+    return None
+
+
+# ── The page ─────────────────────────────────────────────────────────────
+
+
+def test_the_page_answers_without_any_javascript(test_client, paths, engine):
+    a_source("pages", resolve=visible)
+    engine.hits[index_of("pages")] = ["1"]
+
+    response = test_client.get(f"{paths['page']}?q=page")
+
+    assert response.status_code == 200
+    assert b"Page 1" in response.data
+    assert b"/pages/1" in response.data
+
+
+def test_a_withheld_document_never_reaches_the_page(test_client, paths, engine):
+    """The index still proposes it. The page must not show a word of it."""
+    a_source("pages", resolve=withheld)
+    engine.hits[index_of("pages")] = ["exam-answers"]
+
+    response = test_client.get(f"{paths['page']}?q=exam")
+
+    assert response.status_code == 200
+    assert b"exam-answers" not in response.data
+
+
+def test_a_short_term_renders_the_empty_state_rather_than_an_error(
+    test_client, paths, engine
+):
+    a_source("pages", resolve=visible)
+    engine.hits[index_of("pages")] = ["1"]
+
+    response = test_client.get(f"{paths['page']}?q=a")
+
+    assert response.status_code == 200
+    assert b"Page 1" not in response.data
+
+
+def test_arriving_with_nothing_typed_is_not_an_error(test_client, paths):
+    assert test_client.get(paths["page"]).status_code == 200
+
+
+def test_a_title_carrying_markup_is_escaped(test_client, paths, engine):
+    a_source(
+        "pages",
+        resolve=lambda doc_id, user: {
+            "title": "<script>alert(1)</script>",
+            "url": "/pages/1",
+        },
+    )
+    engine.hits[index_of("pages")] = ["1"]
+
+    response = test_client.get(f"{paths['page']}?q=script")
+
+    assert b"<script>alert(1)</script>" not in response.data
+    assert b"&lt;script&gt;" in response.data
+
+
+def test_the_page_is_never_cached_by_anything_in_between(test_client, paths):
+    """Two readers searching the same word are answered differently."""
+    response = test_client.get(f"{paths['page']}?q=anything")
+
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert response.headers["X-Robots-Tag"] == "noindex"
+
+
+# ── The JSON ─────────────────────────────────────────────────────────────
+
+
+def test_the_json_answer_has_the_agreed_shape(test_client, paths, engine):
+    a_source("pages", resolve=visible, label="Pages")
+    engine.hits[index_of("pages")] = ["1", "2"]
+
+    response = test_client.get(f"{paths['json']}?q=page")
+    answer = json.loads(response.data)
+
+    assert response.status_code == 200
+    assert answer["query"] == "page"
+    assert answer["engine"] == "elasticsearch"
+    assert answer["total"] == 2
+    assert answer["groups"][0]["key"] == "pages"
+    assert answer["groups"][0]["label"] == "Pages"
+    first = answer["groups"][0]["results"][0]
+    assert first["title"] == "Page 1"
+    assert first["url"] == "/pages/1"
+    assert "snippet" in first
+
+
+def test_the_json_drops_what_the_resolver_rejects(test_client, paths, engine):
+    a_source("pages", resolve=withheld)
+    engine.hits[index_of("pages")] = ["exam-answers"]
+
+    answer = json.loads(test_client.get(f"{paths['json']}?q=exam").data)
+
+    assert answer["total"] == 0
+    assert answer["groups"] == []
+    assert "exam-answers" not in json.dumps(answer)
+
+
+def test_a_short_term_is_answered_and_not_refused(test_client, paths, engine):
+    a_source("pages", resolve=visible)
+    engine.hits[index_of("pages")] = ["1"]
+
+    response = test_client.get(f"{paths['json']}?q=a")
+    answer = json.loads(response.data)
+
+    assert response.status_code == 200
+    assert answer["engine"] == "none"
+    assert answer["total"] == 0
+
+
+def test_the_json_is_never_cached_by_anything_in_between(test_client, paths):
+    response = test_client.get(f"{paths['json']}?q=anything")
+
+    assert response.headers["Cache-Control"] == "private, no-store"
+
+
+# ── Degrading ────────────────────────────────────────────────────────────
+
+
+def test_the_fallback_is_used_and_labelled_when_the_engine_is_down(
+    test_client, paths, engine
+):
+    a_source(
+        "pages",
+        resolve=withheld,
+        find=lambda term, user: [{"title": "Found by hand", "url": "/pages/1"}],
+    )
+    engine.up = False
+
+    answer = json.loads(test_client.get(f"{paths['json']}?q=hand").data)
+
+    assert answer["engine"] == "fallback"
+    assert answer["groups"][0]["results"][0]["title"] == "Found by hand"
+
+
+def test_the_page_says_when_the_answer_came_from_the_fallback(
+    test_client, paths, engine
+):
+    a_source(
+        "pages",
+        resolve=withheld,
+        find=lambda term, user: [{"title": "Found by hand", "url": "/pages/1"}],
+    )
+    engine.up = False
+
+    response = test_client.get(f"{paths['page']}?q=hand")
+
+    assert b"Found by hand" in response.data
+    # The note is written in whatever language this product renders in, so
+    # what is checked is that the slot came back filled rather than empty.
+    note = re.search(rb"data-search-note>(.*?)</p>", response.data, re.S)
+    assert note is not None and note.group(1).strip()
+
+
+def test_the_page_says_nothing_of_the_kind_when_the_engine_answered(
+    test_client, paths, engine
+):
+    a_source("pages", resolve=visible)
+    engine.hits[index_of("pages")] = ["1"]
+
+    response = test_client.get(f"{paths['page']}?q=page")
+
+    note = re.search(rb"data-search-note>(.*?)</p>", response.data, re.S)
+    assert note is not None and not note.group(1).strip()

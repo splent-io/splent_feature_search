@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=80.3.1", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "splent_feature_search"
+version = "0.1.0"
+readme = "README.md"
+requires-python = ">=3.13"
+
+# Nothing. The Elasticsearch client belongs to splent_feature_elasticsearch,
+# which owns the transport; this feature reaches it through the service
+# locator and works without it.
+dependencies = [
+
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+exclude = ["*.tests", "*.tests.*"]
+
+[tool.splent]
+cli_version = "1.15.0"
+
+# ── Feature Contract (auto-generated) ────────────────────────────────────────
+# Do not edit manually — re-run `splent feature:contract --write` to refresh.
+# Preserved across refreshes: description, category, tags, env,
+# requires.features_manual (dependencies invisible to static analysis)
+# and provides.routes_manual (routes built from configuration at
+# registration time, which have no literal path to find in source).
+[tool.splent.contract]
+description = "Product-wide search over whatever the installed features declare searchable, with the owning feature deciding at request time who may see each hit"
+archetype = "light"
+
+[tool.splent.contract.provides]
+routes     = ["/<SEARCH_PATH>", "/<SEARCH_PATH>/results.json"]
+routes_manual = ["/<SEARCH_PATH>", "/<SEARCH_PATH>/results.json"]
+blueprints = []
+models     = []
+commands   = ["reindex", "status"]
+hooks      = ["layout.nav"]
+services   = ["SearchService"]
+signals    = []
+translations = []
+docker     = []
+
+# elasticsearch is named here because services.py imports its exception
+# type, and the scanner reads dependencies out of import statements. The
+# dependency is softer than the word suggests: the import is guarded, the
+# transport is asked for by name through the service locator, and a product
+# that installs search on its own answers from each feature's own find()
+# and says so in the results.
+[tool.splent.contract.requires]
+features = ["elasticsearch"]
+env_vars = ["SEARCH_LIMIT", "SEARCH_MIN_CHARS", "SEARCH_NAV", "SEARCH_PATH"]
+signals  = []
+
+[tool.splent.contract.extensible]
+services  = ["SearchService"]
+templates = ["search/results.html"]
+models    = []
+hooks     = ["layout.nav"]
+routes    = false

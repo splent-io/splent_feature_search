@@ -1,0 +1,84 @@
+{# The search screen.
+
+   Rendered whole, every time, with a plain GET form. The script that makes
+   it feel immediate reads its strings out of the data attributes below,
+   because a message a reader sees has to be translated by the same
+   catalogues as everything else on the page and a script cannot call
+   gettext. The two strings holding a number or a term are translated with
+   their own placeholder as the value, so the catalogue keeps one entry per
+   sentence and the script gets the sentence back with the hole still in
+   it. Whatever the script does, this is the version that has to be right:
+   it is what a reader without JavaScript, and every crawler and reading
+   mode, actually gets. #}
+
+{% extends "public_base.html" %}
+
+{% block title %}{{ _('Search') }} · {{ site.name }}{% endblock %}
+
+{% block hero %}
+    {{ render_block('hero', eyebrow=site.name, title=_('Search'),
+                    subtitle=_('Everything on this site, from one box.')) }}
+{% endblock %}
+
+{% block content %}
+<div class="container section">
+
+    <form class="search-form" method="get" role="search"
+          action="{{ url_for('search.index') }}"
+          data-search-form
+          data-search-endpoint="{{ url_for('search.results') }}"
+          data-search-min-chars="{{ min_chars }}"
+          data-text-prompt="{{ _('Type something to search for.') }}"
+          data-text-short="{{ _('Keep typing, a search needs at least %(count)s characters.', count=min_chars) }}"
+          data-text-searching="{{ _('Searching') }}"
+          data-text-count="{{ _('%(count)s matching items.', count='%(count)s') }}"
+          data-text-empty="{{ _('Nothing here matches %(term)s.', term='%(term)s') }}"
+          data-text-error="{{ _('The search did not answer. Try again in a moment.') }}"
+          data-text-fallback="{{ _('The search index is not answering, so these results come straight from the site and may be less complete.') }}"
+          data-text-none="{{ _('Nothing on this site can be searched right now.') }}">
+        <label class="search-form__label" for="search-q">{{ _('Search') }}</label>
+        <input class="search-form__input" id="search-q" type="search" name="q"
+               value="{{ term }}" autocomplete="off" autofocus
+               placeholder="{{ _('Search this site') }}"
+               data-search-input>
+        <button class="btn btn-primary" type="submit">{{ _('Search') }}</button>
+    </form>
+
+    <p class="search-status" role="status" aria-live="polite" data-search-status>
+        {%- if not term -%}
+            {{ _('Type something to search for.') }}
+        {%- elif term|length < min_chars -%}
+            {{ _('Keep typing, a search needs at least %(count)s characters.', count=min_chars) }}
+        {%- elif answer.total == 0 -%}
+            {{ _('Nothing here matches %(term)s.', term=term) }}
+        {%- else -%}
+            {{ _('%(count)s matching items.', count=answer.total) }}
+        {%- endif -%}
+    </p>
+
+    <p class="search-note" data-search-note>
+        {%- if answer.engine == 'fallback' -%}
+            {{ _('The search index is not answering, so these results come straight from the site and may be less complete.') }}
+        {%- elif answer.engine == 'none' and term and term|length >= min_chars -%}
+            {{ _('Nothing on this site can be searched right now.') }}
+        {%- endif -%}
+    </p>
+
+    <div class="search-results" data-search-results>
+        {% for group in answer.groups %}
+        <section class="search-group">
+            <h2 class="search-group__title">{{ group.label }}</h2>
+            <ul class="search-group__list">
+                {% for result in group.results %}
+                <li class="search-result">
+                    <a class="search-result__title" href="{{ result.url }}">{{ result.title }}</a>
+                    {% if result.snippet %}<p class="search-result__snippet">{{ result.snippet }}</p>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endfor %}
+    </div>
+
+</div>
+{% endblock %}
