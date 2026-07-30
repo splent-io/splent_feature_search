@@ -12,7 +12,7 @@ requires-python = ">=3.13"
 # which owns the transport; this feature reaches it through the service
 # locator and works without it.
 dependencies = [
-
+    "splent_framework>=1.9.0",
 ]
 
 [tool.setuptools]
@@ -48,12 +48,6 @@ signals    = []
 translations = []
 docker     = []
 
-# elasticsearch is named here because services.py imports its exception
-# type, and the scanner reads dependencies out of import statements. The
-# dependency is softer than the word suggests: the import is guarded, the
-# transport is asked for by name through the service locator, and a product
-# that installs search on its own answers from each feature's own find()
-# and says so in the results.
 [tool.splent.contract.requires]
 features = ["elasticsearch"]
 env_vars = ["SEARCH_LIMIT", "SEARCH_MIN_CHARS", "SEARCH_NAV", "SEARCH_PATH"]
