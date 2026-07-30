@@ -50,9 +50,15 @@ def inject_config(app):
     # What the empty box invites a reader to do. A product knows what it is
     # better than this feature does: a course wiki is a wiki, a marketplace
     # is a catalogue, and "Search this site" is what you write when you do
-    # not know which. Left empty, the translated default is used, so a
-    # product that says nothing still speaks the reader's language; a
-    # product that sets it is taken at its word, in the words it chose.
+    # not know which.
+    #
+    # One string applies to every language, which is right for a name and
+    # wrong for a sentence, so a product with more than one language writes
+    # a variant per language and the framework picks:
+    #
+    #     SEARCH_PLACEHOLDER=es:Buscar en esta wiki|en:Search this wiki
+    #
+    # Left empty, the feature's own translated default is used.
     placeholder = os.getenv("SEARCH_PLACEHOLDER", "").strip()
 
     app.config.update(

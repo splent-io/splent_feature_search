@@ -43,7 +43,7 @@ data-text-none="{{ _('Nothing on this site can be searched right now.') }}"
        is its placeholder has no name at all once somebody types in it. #}
     <label class="search-box__hidden-label" for="{{ prefix }}-q">{{ _('Search') }}</label>
     <input class="search-box__input" id="{{ prefix }}-q" type="search" name="q"
-           value="{{ term }}" placeholder="{{ config.SEARCH_PLACEHOLDER or _('Search this site') }}"
+           value="{{ term }}" placeholder="{{ localized(config.SEARCH_PLACEHOLDER, _('Search this site')) }}"
            autocomplete="off"
            {%- if panel %} role="combobox" aria-autocomplete="list"
            aria-expanded="false" aria-controls="{{ prefix }}-panel"{% endif %}
