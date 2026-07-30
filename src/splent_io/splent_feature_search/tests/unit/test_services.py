@@ -729,9 +729,7 @@ def test_the_fallback_is_narrowed_too(no_engine, service):
     def find(term, user, scope=None):
         return [page for page in pages if scope is None or page["scope"] == scope]
 
-    a_source(
-        "pages", resolve=deny_all, find=find, scopes=offers("egc-20252026")
-    )
+    a_source("pages", resolve=deny_all, find=find, scopes=offers("egc-20252026"))
 
     answer = service.query("lab", user=None, scope="egc-20252026")
 
@@ -746,9 +744,7 @@ def test_the_fallback_is_given_the_scope_it_was_asked_for(no_engine, service):
         seen.append((term, scope))
         return []
 
-    a_source(
-        "pages", resolve=deny_all, find=find, scopes=offers("egc-20252026")
-    )
+    a_source("pages", resolve=deny_all, find=find, scopes=offers("egc-20252026"))
 
     service.query("lab", user=None, scope="egc-20252026")
 
