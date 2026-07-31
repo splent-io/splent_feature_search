@@ -17,7 +17,7 @@ from a menu and whose header has no room to spare. The page itself stays
 where it is, reachable from whatever links to it.
 """
 
-from flask import current_app, g, render_template, url_for
+from flask import g, render_template, url_for
 from markupsafe import Markup
 from werkzeug.routing import BuildError
 
@@ -45,7 +45,11 @@ def _current_scope() -> str | None:
 
 
 def search_nav_box():
-    if not current_app.config.get("SEARCH_NAV", True):
+    # Through the resolver, so turning the box off in the admin panel takes
+    # effect on the next page rather than on the next deployment.
+    from splent_framework.settings.settings_schema import setting_value
+
+    if not setting_value("search", "nav"):
         return ""
     try:
         action = url_for("search.index")

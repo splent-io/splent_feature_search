@@ -142,13 +142,24 @@ class SearchService:
 
     # ── Configuration ────────────────────────────────────────────────────
 
+    # Read through the settings resolver rather than straight from
+    # app.config: these are declared as admin-editable, so a value typed in
+    # the panel has to win over the one the product set in its environment.
+    # Reading the environment alone would make the panel look broken.
+
     @property
     def limit(self) -> int:
-        return int(current_app.config.get("SEARCH_LIMIT") or DEFAULT_LIMIT)
+        return int(self._setting("limit") or DEFAULT_LIMIT)
 
     @property
     def min_chars(self) -> int:
-        return int(current_app.config.get("SEARCH_MIN_CHARS") or DEFAULT_MIN_CHARS)
+        return int(self._setting("min_chars") or DEFAULT_MIN_CHARS)
+
+    @staticmethod
+    def _setting(key):
+        from splent_framework.settings.settings_schema import setting_value
+
+        return setting_value("search", key)
 
     def index_name(self, source_key: str, engine=None) -> str:
         """The real name of the index a source's documents live in.
