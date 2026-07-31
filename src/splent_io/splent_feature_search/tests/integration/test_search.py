@@ -248,7 +248,14 @@ def test_the_json_answer_has_the_agreed_shape(test_client, paths, engine):
     assert answer["engine"] == "elasticsearch"
     assert answer["total"] == 2
     assert answer["groups"][0]["key"] == "pages"
-    assert answer["groups"][0]["label"] == "Pages"
+    # The key is the stable identifier a caller matches on; the label is
+    # for a person, so it arrives translated. A source registers it
+    # untranslated on purpose and whoever displays it decides the
+    # language, which is why "Pages" comes back as "Páginas" on a product
+    # answering in Spanish. Both are asserted, because a label that
+    # stopped being translated and a key that started being would each be
+    # a regression and they look alike from one line.
+    assert answer["groups"][0]["label"] == "Páginas"
     first = answer["groups"][0]["results"][0]
     assert first["title"] == "Page 1"
     assert first["url"] == "/pages/1"
