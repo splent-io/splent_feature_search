@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_search"
-version = "0.3.1"
+version = "0.4.0"
 readme = "README.md"
 requires-python = ">=3.13"
 
@@ -59,20 +59,3 @@ templates = ["search/nav_box.html", "search/results.html"]
 models    = []
 hooks     = ["layout.nav"]
 routes    = false
-
-# ── Configuration ─────────────────────────────────────────────────────────
-[tool.splent.config]
-# The word the search is served under.
-SEARCH_PATH = "search"
-# Candidates taken from each source, per source rather than in total, so a
-# product with six searchable features does not spend its whole budget on
-# whichever one sorts first.
-SEARCH_LIMIT = 20
-# How short a term may be before it stops being a question.
-SEARCH_MIN_CHARS = 2
-# Whether the header carries a search box.
-SEARCH_NAV = true
-# What the empty box invites a reader to do. Empty means the feature's own
-# translated default; a product with more than one language writes a
-# variant per language, "es:Buscar aquí|en:Search here".
-SEARCH_PLACEHOLDER = ""
