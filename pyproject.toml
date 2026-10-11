@@ -7,6 +7,8 @@ name = "splent_feature_search"
 version = "0.4.1"
 readme = "README.md"
 requires-python = ">=3.13"
+license = "LGPL-3.0-or-later"
+license-files = ["COPYING", "COPYING.LESSER"]
 
 # Nothing. The Elasticsearch client belongs to splent_feature_elasticsearch,
 # which owns the transport; this feature reaches it through the service
