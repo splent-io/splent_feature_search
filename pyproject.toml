@@ -10,9 +10,6 @@ requires-python = ">=3.13"
 license = "LGPL-3.0-or-later"
 license-files = ["COPYING", "COPYING.LESSER"]
 
-# Nothing. The Elasticsearch client belongs to splent_feature_elasticsearch,
-# which owns the transport; this feature reaches it through the service
-# locator and works without it.
 dependencies = [
     "splent_framework>=1.9.0",
 ]
@@ -28,12 +25,6 @@ exclude = ["*.tests", "*.tests.*"]
 [tool.splent]
 cli_version = "1.15.0"
 
-# ── Feature Contract (auto-generated) ────────────────────────────────────────
-# Do not edit manually — re-run `splent feature:contract --write` to refresh.
-# Preserved across refreshes: description, category, tags, env,
-# requires.features_manual (dependencies invisible to static analysis)
-# and provides.routes_manual (routes built from configuration at
-# registration time, which have no literal path to find in source).
 [tool.splent.contract]
 description = "Product-wide search over whatever the installed features declare searchable, with the owning feature deciding at request time who may see each hit"
 archetype = "light"
@@ -62,7 +53,6 @@ models    = []
 hooks     = ["layout.nav"]
 routes    = false
 
-# ── Configuration ─────────────────────────────────────────────────────────
 [tool.splent.config]
 # The word the search is served under.
 SEARCH_PATH = "search"
