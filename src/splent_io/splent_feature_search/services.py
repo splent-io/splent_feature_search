@@ -45,6 +45,7 @@ from splent_framework.search.search_registry import (
     get_search_scopes,
     get_search_sources,
     resolve_search_hits,
+    search_documents,
 )
 from splent_framework.services.service_locator import get_service_class
 
@@ -106,10 +107,25 @@ ENGINE_NONE = "none"
 # never searched: analysing it would break "egc-20252026" into three terms,
 # and narrowing to one course would then also answer with the other years
 # that happen to share the word "egc".
+# Accents and case do not matter ("practica" finds "Práctica"), and a title
+# is also found by the beginning of the word being typed, from its prefix
+# subfield. The analyzers are faceted.SETTINGS', so both kinds of index
+# read words the same way. An index built before them has neither, and
+# answers as it did until the next reindex.
 DOCUMENT_MAPPING = {
     "properties": {
-        "title": {"type": "text"},
-        "body": {"type": "text"},
+        "title": {
+            "type": "text",
+            "analyzer": "splent_text",
+            "fields": {
+                "prefix": {
+                    "type": "text",
+                    "analyzer": "splent_prefix",
+                    "search_analyzer": "splent_text",
+                }
+            },
+        },
+        "body": {"type": "text", "analyzer": "splent_text"},
         "url": {"type": "keyword", "index": False},
         "scope": {"type": "keyword"},
     }
@@ -123,6 +139,7 @@ SCOPE_FIELD = "scope"
 # it counts for more. Fuzziness is on because a search box is typed in a
 # hurry, and a missing letter should not hide the page somebody wanted.
 TITLE_BOOST = "title^3"
+TITLE_PREFIX = "title.prefix"
 BODY_FIELD = "body"
 
 # How many candidates to ask for per visible result wanted, and how many to
@@ -247,11 +264,18 @@ class SearchService:
                 "nothing to index into."
             )
 
+        from splent_io.splent_feature_search.faceted import SETTINGS, FacetedSearch
+
         reports: dict[str, dict] = {}
         for source in self.sources(source_key):
             key = source["key"]
+            if source.get("public"):
+                # Its own fields, facets and the fields other features add,
+                # read back by the faceted search.
+                reports[key] = FacetedSearch(engine).reindex(key)
+                continue
             engine.delete_index(key)
-            engine.ensure_index(key, mappings=DOCUMENT_MAPPING)
+            engine.ensure_index(key, mappings=DOCUMENT_MAPPING, settings=SETTINGS)
 
             # Fed as a generator: a full reindex streams out of whatever
             # the feature is reading from and is never held in memory all
@@ -277,7 +301,7 @@ class SearchService:
         anyway, because the reader is not known while indexing and is a
         different person tomorrow.
         """
-        for document in source["fetch"]() or ():
+        for document in search_documents(source["key"]):
             body = {key: value for key, value in document.items() if key != "id"}
             yield {"id": document.get("id"), "body": body}
 
@@ -479,11 +503,21 @@ class SearchService:
         rest is ranked, so narrowing to one course gives the reader the
         same order they saw across the whole site, minus everywhere else.
         """
+        # The words, forgiving a typo in a whole word, or the beginning of
+        # the word being typed in the title ("lab" while typing "laborat").
         match = {
-            "multi_match": {
-                "query": term,
-                "fields": [TITLE_BOOST, BODY_FIELD],
-                "fuzziness": "AUTO",
+            "bool": {
+                "should": [
+                    {
+                        "multi_match": {
+                            "query": term,
+                            "fields": [TITLE_BOOST, BODY_FIELD],
+                            "fuzziness": "AUTO",
+                        }
+                    },
+                    {"match": {TITLE_PREFIX: {"query": term, "operator": "and"}}},
+                ],
+                "minimum_should_match": 1,
             }
         }
         if scope:

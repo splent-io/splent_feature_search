@@ -104,7 +104,7 @@ class FakeEngine:
         if not self.answering:
             raise ElasticsearchUnavailable("the node stopped answering")
 
-    def ensure_index(self, name, mappings=None):
+    def ensure_index(self, name, mappings=None, settings=None):
         self._guard()
         FakeEngine.documents.setdefault(self.index_name(name), {})
         return True
