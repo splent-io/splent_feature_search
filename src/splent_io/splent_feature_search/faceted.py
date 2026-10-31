@@ -501,6 +501,10 @@ class FacetedSearch:
         }
         for facet in facets:
             others = [c for key, c in chosen.items() if key != facet.key]
+            if facet.sources:
+                # Counted among the documents of its own sources only: the
+                # files carry their dataset's date too.
+                others.append({"terms": {SOURCE_FIELD: list(facet.sources)}})
             aggregations[f"facet_{facet.key}"] = {
                 "filter": {"bool": {"filter": others}},
                 "aggs": {"values": _count_of(facet)},

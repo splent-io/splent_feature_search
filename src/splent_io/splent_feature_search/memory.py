@@ -305,7 +305,12 @@ class MemoryFacetedSearch:
             "facets": {
                 facet.key: _count(
                     facet,
-                    [d for _, _, d in candidates if chosen(d, but=facet.key)],
+                    [
+                        d
+                        for source, _, d in candidates
+                        if (not facet.sources or source in facet.sources)
+                        and chosen(d, but=facet.key)
+                    ],
                 )
                 for facet in facets
             },
