@@ -43,6 +43,7 @@ from splent_io.splent_feature_search.faceted import (
     MAX_SIZE,
     RELEVANCE,
     Browse,
+    _text,
     encode_cursor,
     public_sources,
 )
@@ -205,7 +206,7 @@ def _count(facet, documents: list):
     else:
         keys = sorted(counts, key=lambda key: (-counts[key], str(key)))[: facet.size]
     return [
-        {"value": key, "label": facet.label_of(key), "count": counts[key]}
+        {"value": key, "label": _text(facet.label_of(key)), "count": counts[key]}
         for key in keys
     ]
 

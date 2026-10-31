@@ -597,8 +597,14 @@ def _read(facet, aggregation: dict):
         read.append(
             {
                 "value": key,
-                "label": facet.label_of(key),
+                "label": _text(facet.label_of(key)),
                 "count": bucket.get("doc_count", 0),
             }
         )
     return read
+
+
+def _text(label):
+    """A label in words: a lazy translation said now, in the request's
+    language, so the answer can be JSON."""
+    return label if isinstance(label, (bool, int, float)) else str(label)
