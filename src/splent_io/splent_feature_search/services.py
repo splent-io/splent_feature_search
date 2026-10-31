@@ -256,6 +256,21 @@ class SearchService:
             current_app.logger.warning("could not index %r of %r", item, source_key)
             return False
 
+    def remove_matching(self, source_key: str, field_name: str, value) -> int:
+        """Take out of a public source every document whose ``field_name`` is
+        ``value``: the lineage and the files of a dataset that was deleted."""
+        from splent_io.splent_feature_search import memory
+
+        memory.forget(source_key)
+        browser = self.faceted()
+        try:
+            return browser.remove_matching(source_key, field_name, value)
+        except ElasticsearchError:
+            current_app.logger.warning(
+                "could not remove %s=%r of %r", field_name, value, source_key
+            )
+            return 0
+
     def remove_item(self, source_key: str, doc_id) -> bool:
         """Take one document of a public source out of the search."""
         from splent_io.splent_feature_search import memory

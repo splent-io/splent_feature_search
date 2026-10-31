@@ -456,6 +456,13 @@ class FacetedSearch:
     def remove(self, source_key: str, doc_id) -> bool:
         return self.engine.delete_document(source_key, str(doc_id))
 
+    def remove_matching(self, source_key: str, field_name: str, value) -> int:
+        """Take out every document whose ``field_name`` is ``value`` (the
+        files of a dataset that was deleted)."""
+        return self.engine.delete_by_query(
+            source_key, {"term": {field_name: value}}, refresh=True
+        )
+
     # Browsing
 
     def body(self, request: Browse) -> tuple:

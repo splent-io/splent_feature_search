@@ -221,6 +221,10 @@ class MemoryFacetedSearch:
         forget(source_key)
         return True
 
+    def remove_matching(self, source_key: str, field_name: str, value) -> int:
+        forget(source_key)
+        return 0
+
     def reindex(self, source_key: str) -> dict:
         forget(source_key)
         return {"indexed": len(_documents(source_key)), "failed": 0, "errors": []}
