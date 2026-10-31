@@ -26,7 +26,7 @@ exclude = ["*.tests", "*.tests.*"]
 cli_version = "1.15.0"
 
 [tool.splent.contract]
-description = "Product-wide search over whatever the installed features declare searchable, with the owning feature deciding at request time who may see each hit"
+description = "Product-wide search over whatever the installed features declare searchable, with the owning feature deciding at request time who may see each hit, and a faceted browse of the public sources (words as they are typed, facets with their counts, orders, pages) answered from Elasticsearch when the product has it and from the sources' documents in memory when it does not"
 archetype = "light"
 
 [tool.splent.contract.provides]
@@ -42,7 +42,8 @@ translations = ["es"]
 docker     = []
 
 [tool.splent.contract.requires]
-features = ["elasticsearch>=0.3.0"]
+features = []
+features_optional = ["elasticsearch>=0.3.0"]
 env_vars = ["SEARCH_LIMIT", "SEARCH_MIN_CHARS", "SEARCH_NAV", "SEARCH_PATH", "SEARCH_PLACEHOLDER"]
 signals  = []
 

@@ -218,6 +218,56 @@ class SearchService:
         engine = self.engine()
         return bool(engine is not None and engine.available())
 
+    def faceted(self):
+        """What browses the public sources: the engine's index when there is
+        one answering, else their documents in memory, as a light hub that
+        runs no search node does. Both answer the same Browse the same way."""
+        from splent_io.splent_feature_search.faceted import FacetedSearch
+        from splent_io.splent_feature_search.memory import MemoryFacetedSearch
+
+        engine = self.engine()
+        if engine is not None and engine.available():
+            return FacetedSearch(engine)
+        return MemoryFacetedSearch()
+
+    def browse(self, request):
+        """The public sources for a faceted.Browse (see FacetedSearch.browse).
+        An engine that goes away mid query answers from memory instead."""
+        from splent_io.splent_feature_search.memory import MemoryFacetedSearch
+
+        browser = self.faceted()
+        try:
+            return browser.browse(request)
+        except ElasticsearchError:
+            current_app.logger.warning(
+                "the search engine did not answer a browse; answering from memory"
+            )
+            return MemoryFacetedSearch().browse(request)
+
+    def index_item(self, source_key: str, item) -> bool:
+        """Index one item of a public source again, after it changed."""
+        from splent_io.splent_feature_search import memory
+
+        memory.forget(source_key)
+        browser = self.faceted()
+        try:
+            return browser.index(source_key, item)
+        except ElasticsearchError:
+            current_app.logger.warning("could not index %r of %r", item, source_key)
+            return False
+
+    def remove_item(self, source_key: str, doc_id) -> bool:
+        """Take one document of a public source out of the search."""
+        from splent_io.splent_feature_search import memory
+
+        memory.forget(source_key)
+        browser = self.faceted()
+        try:
+            return browser.remove(source_key, doc_id)
+        except ElasticsearchError:
+            current_app.logger.warning("could not remove %r of %r", doc_id, source_key)
+            return False
+
     def sources(self, source_key: str | None = None) -> list[dict]:
         """The registered sources, or the one named, in display order."""
         sources = get_search_sources()
