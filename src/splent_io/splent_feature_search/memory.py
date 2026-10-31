@@ -205,7 +205,7 @@ def _count(facet, documents: list):
     else:
         keys = sorted(counts, key=lambda key: (-counts[key], str(key)))[: facet.size]
     return [
-        {"value": key, "label": facet.labels.get(key, key), "count": counts[key]}
+        {"value": key, "label": facet.label_of(key), "count": counts[key]}
         for key in keys
     ]
 

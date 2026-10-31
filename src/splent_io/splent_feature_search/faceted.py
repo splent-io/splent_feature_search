@@ -229,6 +229,8 @@ def text_query(term: str, fields: dict) -> dict:
                     "nested": {
                         "path": name,
                         "score_mode": "max",
+                        # An index of another source has no such entries.
+                        "ignore_unmapped": True,
                         "query": {"bool": {"should": inner, "minimum_should_match": 1}},
                     }
                 }
@@ -591,7 +593,7 @@ def _read(facet, aggregation: dict):
         read.append(
             {
                 "value": key,
-                "label": facet.labels.get(key, key),
+                "label": facet.label_of(key),
                 "count": bucket.get("doc_count", 0),
             }
         )
