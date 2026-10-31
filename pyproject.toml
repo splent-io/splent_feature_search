@@ -44,7 +44,7 @@ docker     = []
 [tool.splent.contract.requires]
 features = []
 features_optional = ["elasticsearch>=0.3.0"]
-env_vars = ["SEARCH_LIMIT", "SEARCH_MIN_CHARS", "SEARCH_NAV", "SEARCH_PATH", "SEARCH_PLACEHOLDER"]
+env_vars = ["SEARCH_LIMIT", "SEARCH_MIN_CHARS", "SEARCH_NAV", "SEARCH_PAGE", "SEARCH_PATH", "SEARCH_PLACEHOLDER"]
 signals  = []
 
 [tool.splent.contract.extensible]

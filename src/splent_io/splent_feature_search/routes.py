@@ -129,6 +129,10 @@ def register_search_routes(state):
     serves its search at /buscar gets /buscar/results.json and one file of
     script has nothing to guess.
     """
+    if not state.app.config.get("SEARCH_PAGE", True):
+        # The engine only (SEARCH_PAGE=false): another feature draws the
+        # search, explore in a hub.
+        return
     path = (state.app.config.get("SEARCH_PATH") or DEFAULT_PATH).strip("/")
 
     state.add_url_rule(f"/{path}", endpoint="index", view_func=search_page)

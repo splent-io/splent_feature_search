@@ -60,6 +60,10 @@ def inject_config(app):
     #
     # Left empty, the feature's own translated default is used.
     placeholder = os.getenv("SEARCH_PLACEHOLDER", "").strip()
+    # Whether the feature serves its own search page and box at all. A hub
+    # whose explore feature draws the search uses this one as its engine
+    # only, and the page would sit beside explore's under the same word.
+    page = os.getenv("SEARCH_PAGE", "")
 
     app.config.update(
         {
@@ -68,5 +72,6 @@ def inject_config(app):
             "SEARCH_MIN_CHARS": _as_int(min_chars, 2),
             "SEARCH_NAV": nav.strip().lower() not in ("0", "false", "no", "off"),
             "SEARCH_PLACEHOLDER": placeholder,
+            "SEARCH_PAGE": page.strip().lower() not in ("0", "false", "no", "off"),
         }
     )

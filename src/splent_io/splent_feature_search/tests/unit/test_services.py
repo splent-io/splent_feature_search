@@ -1015,3 +1015,17 @@ def test_a_source_that_answers_a_batch_is_asked_once(engine, service, app):
 
     assert answer["total"] == 3
     assert calls == [["1", "2", "3"]]
+
+
+def test_a_hub_takes_the_engine_without_the_page():
+    """SEARCH_PAGE=false: explore draws the search of a hub under the same
+    word, so this feature serves no page, no results.json and no box."""
+    from splent_io.splent_feature_search import routes, search_bp
+
+    pages = {"search.index", "search.results"}
+    for page, served in ((True, pages), (False, set())):
+        app = Flask(__name__)
+        app.config.update(SEARCH_PATH="search", SEARCH_PAGE=page)
+        app.register_blueprint(search_bp)
+        endpoints = {rule.endpoint for rule in app.url_map.iter_rules()}
+        assert endpoints & pages == served, routes
