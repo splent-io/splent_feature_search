@@ -11,7 +11,7 @@ license = "LGPL-3.0-or-later"
 license-files = ["COPYING", "COPYING.LESSER"]
 
 dependencies = [
-    "splent_framework>=1.9.0",
+    "splent_framework>=1.30.0",
 ]
 
 [tool.setuptools]
@@ -42,7 +42,7 @@ translations = ["es"]
 docker     = []
 
 [tool.splent.contract.requires]
-features = ["elasticsearch"]
+features = ["elasticsearch>=0.3.0"]
 env_vars = ["SEARCH_LIMIT", "SEARCH_MIN_CHARS", "SEARCH_NAV", "SEARCH_PATH", "SEARCH_PLACEHOLDER"]
 signals  = []
 
