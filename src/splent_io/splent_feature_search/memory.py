@@ -310,6 +310,7 @@ class MemoryFacetedSearch:
                         d
                         for source, _, d in candidates
                         if (not facet.sources or source in facet.sources)
+                        and source in asked
                         and chosen(d, but=facet.key)
                     ],
                 )

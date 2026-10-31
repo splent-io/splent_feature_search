@@ -133,3 +133,10 @@ def test_words_order_by_the_best_match_and_pages_follow_a_cursor():
     assert body["search_after"] == after and "from" not in body
     with pytest.raises(ValueError):
         decode_cursor("not-a-cursor!")
+
+
+def test_the_counts_are_of_the_sources_the_reader_looks_in():
+    body, _, _ = FacetedSearch(engine=None).body(Browse(sources=("datasets",)))
+
+    counted = body["aggs"]["facet_tags"]["filter"]["bool"]["filter"]
+    assert {"terms": {SOURCE_FIELD: ["datasets"]}} in counted
