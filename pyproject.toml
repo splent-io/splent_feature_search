@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_search"
-version = "0.4.1"
+version = "0.5.0"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "LGPL-3.0-or-later"
@@ -32,7 +32,7 @@ archetype = "light"
 [tool.splent.contract.provides]
 routes     = ["/<SEARCH_PATH>", "/<SEARCH_PATH>/results.json"]
 routes_manual = ["/<SEARCH_PATH>", "/<SEARCH_PATH>/results.json"]
-blueprints = []
+blueprints = ["search_bp"]
 models     = []
 commands   = ["reindex", "status"]
 hooks      = ["layout.nav"]
@@ -40,6 +40,10 @@ services   = ["SearchService"]
 signals    = []
 translations = ["es"]
 docker     = []
+
+[tool.splent.contract.provides.commands_help]
+reindex = { usage = "[OPTIONS]", help = "Copy every searchable document into the index again." }
+status = { usage = "", help = "Say whether search works right now, and how much of it is built." }
 
 [tool.splent.contract.requires]
 features = []
@@ -52,7 +56,7 @@ services  = ["SearchService"]
 templates = ["search/nav_box.html", "search/results.html"]
 models    = []
 hooks     = ["layout.nav"]
-routes    = false
+routes    = true
 
 [tool.splent.config]
 # The word the search is served under.
