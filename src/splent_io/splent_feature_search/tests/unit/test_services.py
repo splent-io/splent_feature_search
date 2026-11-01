@@ -133,7 +133,7 @@ class FakeEngine:
     def refresh_index(self, name):
         self._guard()
 
-    def search(self, index, query_body):
+    def search(self, index, query_body, missing_ok=False):
         self._guard()
         real = self.index_name(index)
         if real not in FakeEngine.documents and real not in FakeEngine.hits:
@@ -341,7 +341,7 @@ def test_the_index_is_asked_for_ids_and_nothing_else(app, monkeypatch, service):
     bodies = []
 
     class Watching(FakeEngine):
-        def search(self, index, query_body):
+        def search(self, index, query_body, missing_ok=False):
             bodies.append(query_body)
             return FakeEngine.search(self, index, query_body)
 

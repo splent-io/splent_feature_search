@@ -71,7 +71,7 @@ class FakeEngine:
     def available(self):
         return self.up
 
-    def search(self, index, query_body):
+    def search(self, index, query_body, missing_ok=False):
         real = self.index_name(index)
         ids = FakeEngine.hits.get(real, [])
         wanted = scope_filtered_on(query_body)
@@ -87,6 +87,10 @@ class FakeEngine:
 @pytest.fixture
 def paths(test_app):
     """Where this product decided to serve its search."""
+    if not test_app.config.get("SEARCH_PAGE", True):
+        pytest.skip(
+            "this product draws the search with another feature (SEARCH_PAGE=false)"
+        )
     word = test_app.config.get("SEARCH_PATH", "search")
     return {"page": f"/{word}", "json": f"/{word}/results.json"}
 
