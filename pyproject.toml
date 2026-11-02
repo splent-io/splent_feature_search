@@ -73,3 +73,9 @@ SEARCH_NAV = true
 # translated default; a product with more than one language writes a
 # variant per language, "es:Buscar aquí|en:Search here".
 SEARCH_PLACEHOLDER = ""
+# Whether the feature serves its own page and box. A hub whose explore draws
+# the search takes this feature as its engine only.
+SEARCH_PAGE = true
+
+[tool.splent.config_schema]
+SEARCH_PAGE = { type = "bool", bind = "derivation", help = "Whether the feature serves its own search page and box. Off when another feature draws the search, as explore does in a hub." }
