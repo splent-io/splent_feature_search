@@ -240,7 +240,14 @@ def test_the_page_is_never_cached_by_anything_in_between(test_client, paths):
 # ── The JSON ─────────────────────────────────────────────────────────────
 
 
-def test_the_json_answer_has_the_agreed_shape(test_client, paths, engine):
+def test_the_json_answer_has_the_agreed_shape(
+    test_app, test_client, paths, engine, monkeypatch
+):
+    # Spanish whatever the product under test speaks, so the label shows
+    # it is translated: a product answering in English would say "Pages"
+    # either way.
+    monkeypatch.setitem(test_app.config, "BABEL_DEFAULT_LOCALE", "es")
+    monkeypatch.setitem(test_app.config, "BABEL_SUPPORTED_LOCALES", ["es", "en"])
     a_source("pages", resolve=visible, label="Pages")
     engine.hits[index_of("pages")] = ["1", "2"]
 
