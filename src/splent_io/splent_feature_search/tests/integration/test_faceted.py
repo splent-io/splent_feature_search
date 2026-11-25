@@ -33,8 +33,8 @@ DATASETS = [
         "tags": ["llm", "automotive"],
         "authors": [
             {
-                "name": "José A. Galindo",
-                "affiliation": "Universidad de Sevilla",
+                "name": "José A. Ruiz",
+                "affiliation": "Universidad de Ejemplo",
                 "orcid": "0000-0001",
             }
         ],
@@ -48,8 +48,8 @@ DATASETS = [
         "tags": ["food"],
         "authors": [
             {
-                "name": "David Benavides",
-                "affiliation": "University of Seville",
+                "name": "Laura Medina",
+                "affiliation": "Example University",
                 "orcid": "0000-0002",
             }
         ],
@@ -139,7 +139,7 @@ def test_a_typo_in_a_whole_word_is_forgiven(faceted):
     assert _titles(faceted, query="pizas") == ["Pizzas product line"]
 
 
-@pytest.mark.parametrize("typed", ["galindo", "jose", "benavid", "wien"])
+@pytest.mark.parametrize("typed", ["ruiz", "jose", "medin", "wien"])
 def test_the_authors_and_their_affiliations_are_searched(faceted, typed):
     assert len(_titles(faceted, query=typed)) == 1
 

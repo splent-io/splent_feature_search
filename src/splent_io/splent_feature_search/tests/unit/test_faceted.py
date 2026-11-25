@@ -140,3 +140,128 @@ def test_the_counts_are_of_the_sources_the_reader_looks_in():
 
     counted = body["aggs"]["facet_tags"]["filter"]["bool"]["filter"]
     assert {"terms": {SOURCE_FIELD: ["datasets"]}} in counted
+
+
+# ── Choices, cursors, facets read back and writes, one at a time ─────────
+
+from unittest.mock import MagicMock  # noqa: E402
+
+from flask import Flask  # noqa: E402
+
+from splent_framework.search import BOOLEAN_FACET, DATE_FACET, Facet  # noqa: E402
+from splent_io.splent_feature_search.faceted import (  # noqa: E402
+    _filter_of,
+    _read,
+    sort_clauses,
+)
+
+
+def test_a_cursor_that_is_not_a_list_is_refused():
+    with pytest.raises(ValueError):
+        decode_cursor(encode_cursor({"after": 3}))
+
+
+def test_a_yes_or_no_facet_narrows_only_once_chosen():
+    facet = Facet("open", "Open", "is_open", BOOLEAN_FACET)
+
+    assert _filter_of(facet, None) is None
+    assert _filter_of(facet, 1) == {"term": {"is_open": True}}
+    assert _filter_of(facet, False) == {"term": {"is_open": False}}
+
+
+def test_a_date_facet_narrows_to_a_period_or_to_years():
+    facet = Facet("published", "Published", "published_at", DATE_FACET)
+
+    assert _filter_of(facet, ("2024-01-01", None)) == {
+        "range": {"published_at": {"gte": "2024-01-01"}}
+    }
+    assert _filter_of(facet, (None, "2024-06-30")) == {
+        "range": {"published_at": {"lte": "2024-06-30"}}
+    }
+    assert _filter_of(facet, (None, None)) is None
+    assert _filter_of(facet, []) is None
+    assert _filter_of(facet, ["2023"]) == {
+        "bool": {
+            "should": [
+                {"range": {"published_at": {"gte": "2023-01-01", "lt": "2024-01-01"}}}
+            ],
+            "minimum_should_match": 1,
+        }
+    }
+
+
+def test_an_order_over_a_field_no_source_has_sorts_as_a_keyword():
+    register_search_sort("by_venue", "Venue", ("venue", "asc"))
+
+    clause = sort_clauses("by_venue", False, ["datasets"])[0]
+
+    assert clause["venue"]["unmapped_type"] == "keyword"
+
+
+def test_counts_kept_by_key_and_yes_or_no_values_are_read_back():
+    keyed = Facet("tags", "Tags", "tags", TERMS)
+    yes_no = Facet("open", "Open", "is_open", BOOLEAN_FACET)
+
+    assert _read(keyed, {"values": {"buckets": {"llm": {"doc_count": 2}}}}) == [
+        {"value": "llm", "label": "llm", "count": 2}
+    ]
+    assert [
+        b["value"]
+        for b in _read(
+            yes_no,
+            {"values": {"buckets": [{"key": 1, "doc_count": 3}, {"key": 0}]}},
+        )
+    ] == [True, False]
+
+
+@pytest.fixture
+def engine():
+    app = Flask(__name__)
+    with app.app_context():
+        yield MagicMock()
+
+
+def test_one_item_is_indexed_again_under_its_key(engine):
+    register_search_source(
+        "notes",
+        "Notes",
+        fetch=None,
+        resolve=lambda doc_id, user: None,
+        items=lambda: [],
+        document=lambda item: item if item.get("public") else None,
+        fields={"title": text()},
+        public=True,
+    )
+
+    assert FacetedSearch(engine).index(
+        "notes", {"id": 5, "title": "Mesh", "public": True}
+    )
+    assert not FacetedSearch(engine).index("notes", {"id": 6, "public": False})
+
+    doc_id, body = engine.index_document.call_args.args[1:]
+    assert doc_id == "5"
+    assert body["title"] == "Mesh"
+    assert body[KEY_FIELD] == "notes:5" and body[SOURCE_FIELD] == "notes"
+    assert engine.index_document.call_count == 1
+
+
+def test_documents_are_taken_out_one_or_by_a_field(engine):
+    engine.delete_document.return_value = True
+    engine.delete_by_query.return_value = 4
+
+    assert FacetedSearch(engine).remove("datasets", 9) is True
+    assert FacetedSearch(engine).remove_matching("datasets", "dataset_id", 9) == 4
+
+    engine.delete_document.assert_called_once_with("datasets", "9")
+    engine.delete_by_query.assert_called_once_with(
+        "datasets", {"term": {"dataset_id": 9}}, refresh=True
+    )
+
+
+def test_a_browse_the_engine_fails_is_logged_and_raised(engine, caplog):
+    engine.search.side_effect = RuntimeError("node gone")
+
+    with pytest.raises(RuntimeError):
+        FacetedSearch(engine).browse(Browse(query="mesh"))
+
+    assert "the faceted search failed" in caplog.text
